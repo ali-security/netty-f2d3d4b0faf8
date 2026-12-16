@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 public class HttpVersionParsingTest {
@@ -121,6 +122,148 @@ public class HttpVersionParsingTest {
         assertEquals(Integer.MAX_VALUE, version.majorVersion());
         assertEquals(Integer.MAX_VALUE, version.minorVersion());
         assertEquals("H/2147483647.2147483647", version.text());
+    }
+
+    @Test
+    void testStandardVersions() {
+        HttpVersion v10 = HttpVersion.valueOf("HTTP/1.0");
+        HttpVersion v11 = HttpVersion.valueOf("HTTP/1.1");
+
+        assertSame(HttpVersion.HTTP_1_0, v10);
+        assertSame(HttpVersion.HTTP_1_1, v11);
+
+        assertEquals("HTTP", v10.protocolName());
+        assertEquals(1, v10.majorVersion());
+        assertEquals(0, v10.minorVersion());
+
+        assertEquals("HTTP", v11.protocolName());
+        assertEquals(1, v11.majorVersion());
+        assertEquals(1, v11.minorVersion());
+    }
+
+    @Test
+    void testLowerCaseProtocolNameNonStrict() {
+        HttpVersion version = HttpVersion.valueOf("http/1.1");
+        assertEquals("HTTP", version.protocolName());
+        assertEquals(1, version.majorVersion());
+        assertEquals(1, version.minorVersion());
+        assertEquals("HTTP/1.1", version.text());
+    }
+
+    @Test
+    void testMixedCaseProtocolNameNonStrict() {
+        HttpVersion version = HttpVersion.valueOf("hTtP/1.0");
+        assertEquals("HTTP", version.protocolName());
+        assertEquals(1, version.majorVersion());
+        assertEquals(0, version.minorVersion());
+        assertEquals("HTTP/1.0", version.text());
+    }
+
+    @Test
+    void testCustomLowerCaseProtocolNonStrict() {
+        HttpVersion version = HttpVersion.valueOf("mqtt/5.0");
+        assertEquals("MQTT", version.protocolName());
+        assertEquals(5, version.majorVersion());
+        assertEquals(0, version.minorVersion());
+        assertEquals("MQTT/5.0", version.text());
+    }
+
+    @Test
+    void testCustomVersionNonStrict() {
+        HttpVersion version = HttpVersion.valueOf("MyProto/2.3");
+        assertEquals("MYPROTO", version.protocolName()); // uppercased
+        assertEquals(2, version.majorVersion());
+        assertEquals(3, version.minorVersion());
+        assertEquals("MYPROTO/2.3", version.text());
+    }
+
+    @Test
+    void testCustomVersionKeepAlive() {
+        HttpVersion version = new HttpVersion("HTTP/1.1", true);
+        assertEquals("HTTP", version.protocolName());
+        assertEquals(1, version.majorVersion());
+        assertEquals(1, version.minorVersion());
+    }
+
+    @Test
+    void testInvalidFormatEmptyText() {
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                HttpVersion.valueOf("");
+            }
+        });
+    }
+
+    @Test
+    void testInvalidFormatMissingSlash() {
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                HttpVersion.valueOf("HTTP1.1");
+            }
+        });
+    }
+
+    @Test
+    void testInvalidFormatWhitespaceInProtocol() {
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                HttpVersion.valueOf("HT TP/1.1");
+            }
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "HTTP ",
+            " HTTP",
+            "H TTP",
+            " HTTP ",
+            "HTTP\r",
+            "HTTP\n",
+            "HTTP\r\n",
+            "HTT\rP",
+            "HTT\nP",
+            "HTT\r\nP",
+            "\rHTTP",
+            "\nHTTP",
+            "\r\nHTTP",
+            " \r\nHTTP",
+            "\r \nHTTP",
+            "\r\n HTTP",
+            "\r\nHTTP ",
+            "\nHTTP ",
+            "\rHTTP ",
+            "\r HTTP",
+            " \rHTTP",
+            "\nHTTP ",
+            "\n HTTP",
+            " \nHTTP",
+            "HTTP \n",
+            "HTTP \r",
+            " HTTP\r",
+            " HTTP\r",
+            "HTTP \n",
+            " HTTP\n",
+            " HTTP\n",
+            "HTT\nTP",
+            "HTT\rTP",
+            " HTT\rP",
+            " HTT\rP",
+            "HTT\nTP",
+            " HTT\nP",
+            " HTT\nP",
+    })
+    void httpVersionMustRejectIllegalTokens(String protocol) {
+        try {
+            HttpVersion httpVersion = new HttpVersion(protocol, 1, 0, true);
+            // If no exception is thrown, then the version must have been sanitized and made safe.
+            assertTrue(HttpUtil.isEncodingSafeStartLineToken(httpVersion.text()));
+        } catch (IllegalArgumentException ignore) {
+            // Throwing is good.
+        }
     }
 
     private static void assertValueOfRejected(String text) {
